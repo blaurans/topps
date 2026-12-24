@@ -147,6 +147,15 @@ Ensuite :
 git pull --ff-only && docker compose up -d --build
 ```
 
+**Piège : l'uid du conteneur.** L'image tourne en `topps` (uid 10001,
+voir le Dockerfile). Si `data/` appartient à un autre uid — cas typique
+d'un dossier hérité d'un ancien conteneur root ou copié depuis l'hôte —
+SQLite ne peut plus écrire, et **chaque connexion Google échoue** avec
+« Google a refusé la connexion » : la première écriture d'une tentative
+(`auth_pending`) échoue avant même que Google ne soit contacté. Les
+journaux du conteneur portent la trace : `attempt to write a readonly
+database`. Correctif : `sudo chown -R 10001:10001 data`, puis un restart.
+
 Aucun port n'est publié : le service n'est atteignable que par Caddy, qui
 termine le TLS. L'accès est contrôlé par l'authentification Google de
 l'application (voir plus bas). Le réseau `guacamole_internal` est externe,

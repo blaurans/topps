@@ -170,6 +170,38 @@ Sans effet sur l'application, mais le build a besoin de
 D'où l'absence de `apk add` dans l'image finale.
 → **À ne pas réintroduire** sans vérifier la connectivité.
 
+### L'authent Google renvoyait « exchange » — résolu le 24/12/2026
+Toutes les connexions échouaient avec « Google a refusé la connexion » ;
+un secret recréé côté Google et posé dans le `.env` n'y changeait rien.
+Le vrai coupable, dans les journaux du conteneur :
+`attempt to write a readonly database`. Le commit `cdb1db6` avait ajouté
+`USER topps` (uid 10001) au Dockerfile ; le conteneur recréé ce jour-là
+était la première image à l'embarquer, et `/app/topps/data`, propriété de
+`ubuntu` (uid 1001), devenait illisible en écriture pour le conteneur.
+Or la première écriture de chaque tentative de connexion — la ligne
+`auth_pending` — échouait : d'où le redirect `error=exchange` **sans que
+Google ne soit jamais contacté**. Le secret n'était en cause dans aucun
+des deux scénarios.
+
+→ Correctif : `sudo chown -R 10001:10001 /app/topps/data`, puis
+`docker compose restart topps`. Le README le prévoyait déjà pour le
+premier clone ; le piège est que `data/` peut être hérité d'un ancien
+conteneur root sans que personne y pense.
+
+Test rapide des identifiants Google, sans navigateur ni code réel
+(depuis le serveur, `.env` chargé) :
+
+```sh
+set -a && . ./.env && set +a
+curl -s https://oauth2.googleapis.com/token \
+  -d "client_id=$TOPPS_GOOGLE_CLIENT_ID" \
+  -d "client_secret=$TOPPS_GOOGLE_CLIENT_SECRET" \
+  -d "code=fake" -d "grant_type=authorization_code"
+```
+
+`invalid_grant` = identifiants valides (le code est simplement faux) ;
+`invalid_client` = mauvais couple client ID/secret.
+
 ---
 
 ## 5. Ce que je ne peux pas retrouver
